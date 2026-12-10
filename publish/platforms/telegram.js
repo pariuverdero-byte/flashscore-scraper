@@ -1,4 +1,5 @@
 import fs from "fs";
+import { setTimeout as delay } from "node:timers/promises";
 
 const BOT_TOKEN = String(process.env.TELEGRAM_BOT_TOKEN || "").trim();
 const CHAT_ID = String(process.env.TELEGRAM_CHAT_ID || "").trim();
@@ -79,10 +80,34 @@ form.set("supports_streaming", "true");
 form.set("caption", buildCaption(payload, youtubeResult.youtube?.url || "", wordpressLink(TICKET_TYPE)));
 form.set("video", new Blob([fs.readFileSync(videoFile)], { type: "video/mp4" }), `${TICKET_TYPE}.mp4`);
 
-const response = await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendVideo`, {
-  method: "POST",
-  body: form,
-});
+const retryableConnectCodes = new Set(["ETIMEDOUT", "ENETUNREACH", "EHOSTUNREACH", "ECONNREFUSED"]);
+
+async function sendVideo() {
+  const maxAttempts = 3;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendVideo`, {
+        method: "POST",
+        body: form,
+      });
+    } catch (error) {
+      const cause = error.cause;
+      const failures = cause instanceof AggregateError ? cause.errors : [cause];
+      // Retry only before upload. A dropped connection during upload may have posted.
+      const canRetry = failures.length > 0 && failures.every(failure =>
+        failure?.code === "UND_ERR_CONNECT_TIMEOUT"
+        || failure?.code === "EAI_AGAIN"
+        || (failure?.syscall === "connect" && retryableConnectCodes.has(failure.code))
+      );
+      if (!canRetry || attempt === maxAttempts) throw error;
+
+      console.warn(`[TELEGRAM] ${TICKET_TYPE}: connection failed (attempt ${attempt}/${maxAttempts}); retrying`);
+      await delay(1000 * 2 ** (attempt - 1));
+    }
+  }
+}
+
+const response = await sendVideo();
 const result = await response.json();
 if (!response.ok || !result.ok) {
   throw new Error(`Telegram sendVideo failed: ${result.description || `HTTP ${response.status}`}`);
