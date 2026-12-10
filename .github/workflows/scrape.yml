@@ -4,17 +4,11 @@ concurrency:
   group: pariuverde-daily-pipeline
   cancel-in-progress: false
 
-on:
-  workflow_dispatch:
-    inputs:
-      tickets_only:
-        description: Publish tickets without AI analysis or video
-        type: boolean
-        default: false
-  schedule:
-    # Keep 13:30 Romanian local time throughout summer and winter.
-    - cron: "30 13 * * *"
-      timezone: "Europe/Bucharest"
+on: workflow_dispatch
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   scrape-build-publish:
@@ -28,7 +22,7 @@ jobs:
       DAY_OFFSET: "0"
       INCLUDE_LIVE: "true"
       LANG: "ro"
-      SHORTS_RESPECT_PUBLICATION_GUARD: "true"
+      SHORTS_RESPECT_PUBLICATION_GUARD: "false"
       SHORTS_REQUIRE_EVIDENCE: "false"
 
       CLAUDIU_MIN_ODD: "1.15"
@@ -122,183 +116,43 @@ jobs:
               --prefer-offline
           fi
 
-      # ==================================================
-      # 1) FLASHSCORE
-      # ==================================================
-      - name: Scrape Flashscore fixtures
-        timeout-minutes: 5
-        run: node scrape_mobi.js
-
-      # ==================================================
-      # 2) CLAUDIU POOL
-      # ==================================================
-      - name: Build Claudiu Hood pool
-        timeout-minutes: 5
-        run: node scrape_claudiu_pool.js
-
-      # ==================================================
-      # 3) TALKFOOTBALL
-      # ==================================================
-      - name: Scrape TalkFootball
-        timeout-minutes: 5
-        run: node scrapers/scrape_talkfootball.js
-
-      - name: Match TalkFootball to Flashscore
-        timeout-minutes: 5
-        run: node engine/match_talkfootball_flashscore.js
-
-      - name: Inject TalkFootball into master pool
-        timeout-minutes: 5
-        run: node parsers/parse_talkfootball_as_odds.js
-
-      # ==================================================
-      # 4) PREDICTZ
-      # ==================================================
-      - name: Scrape PredictZ
-        timeout-minutes: 5
-        run: node scrapers/scrape_predictz.js
-
-      - name: Match PredictZ to Flashscore
-        timeout-minutes: 5
-        run: node engine/match_predictz_flashscore.js
-
-      - name: Inject PredictZ into master pool
-        timeout-minutes: 5
-        run: node parsers/parse_predictz_as_odds.js
-
-      # ==================================================
-      # 5) GENERATE TICKETS
-      # ==================================================
-      - name: Generate tickets from master pool
-        timeout-minutes: 5
-        env:
-          TICKETS_ONLY: ${{ inputs.tickets_only }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_MODEL: "gpt-5.6-luna"
-        run: node generate_tickets_from_pool.js
-
-      - name: Publish generated tickets to control plane
-        continue-on-error: true
-        timeout-minutes: 1
-        env:
-          CONTROL_API_TOKEN: ${{ secrets.CONTROL_API_TOKEN }}
-          CONTROL_PLANE_URL: https://liveedge-control.vercel.app
-          INPUT_SOURCE: tickets
-        run: node control-plane/scripts/publish-native-inputs.mjs
-
-      # ==================================================
-      # 6) WORDPRESS HTML
-      # ==================================================
-      - name: Generate WordPress HTML
-        run: node generate_wp.js
-
-      # ==================================================
-      # 7) RAW ARTIFACTS
-      # ==================================================
-      - name: Upload raw artifacts
-        continue-on-error: true
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: pariuverde-raw-output
-          path: |
-            matches.json
-            claudiu_pool.json
-            master_pool.json
-
-            predictz_pool.json
-            predictz_matched.json
-
-            claudiu_cota2.html
-            claudiu_biletul_zilei.html
-            claudiu_varianta_speciala.html
-            claudiu_varianta_rezerva.html
-            claudiu_varianta_islanda.html
-
-            predictz_match_tips.html
-            predictz_btts.html
-            predictz_btts_and_win.html
-            predictz_over_under_25.html
-
-            artifacts/talkfootball_pool.json
-            artifacts/talkfootball_matched.json
-            artifacts/talkfootball_dropped.json
-          if-no-files-found: warn
-          retention-days: 7
-
-      - name: Upload ticket artifacts
-        continue-on-error: true
-        if: always()
-        uses: actions/upload-artifact@v4
+      - name: Download original December 10 ticket data
+        uses: actions/download-artifact@v4
         with:
           name: pariuverde-tickets
-          path: |
-            tickets.json
-            tickets.md
-            cota2.html
-            biletul-zilei.html
-          if-no-files-found: warn
-          retention-days: 7
+          run-id: 48450202265
+          github-token: ${{ github.token }}
 
-      # ==================================================
-      # 8) WORDPRESS PUBLISHING
-      # ==================================================
-      - name: Publish posts to WordPress
-        if: success()
-        env:
-          WP_URL: https://pariuverde.ro
-          WP_USER: ${{ secrets.WP_USER }}
-          WP_APP_PASS: ${{ secrets.WP_APP_PASS }}
-        run: node publish_wp.js
+      - name: Download original December 10 publication record
+        uses: actions/download-artifact@v4
+        with:
+          name: pariuverde-shorts-output
+          run-id: 48450202265
+          github-token: ${{ github.token }}
+          path: previous-publication
 
-      # ==================================================
-      # 8B) VERIFY PREVIOUS WORDPRESS TICKETS
-      # ==================================================
-      - name: Verify tickets on pariuverde.ro
-        if: success()
-        continue-on-error: true
-        timeout-minutes: 8
-        env:
-          LANG: "ro"
-
-          WP_BASE: "https://pariuverde.ro"
-          WP_USER: ${{ secrets.WP_USER }}
-          WP_APP_PASS: ${{ secrets.WP_APP_PASS }}
-
-          RECHECK_ONCE: "1"
-          RECHECK_LAST_N: "15"
-          MAX_ROWS_PER_POST: "10"
-
-          WP_TIMEOUT_MS: "15000"
-          WP_RETRIES: "2"
-          WP_RETRY_DELAY_MS: "3000"
-
-          FS_TIMEOUT_MS: "8000"
-
-          # If SiteGround/SG Captcha blocks /wp-json/,
-          # report the issue but continue the main workflow.
-          VERIFY_NON_BLOCKING: "true"
-        shell: bash
+      - name: Check that the original videos were skipped
         run: |
-          set -euo pipefail
-
-          if [ ! -s verify_and_update_wp.js ]; then
-            echo "verify_and_update_wp.js is missing or empty."
-            exit 1
-          fi
-
-          echo "Starting WordPress ticket verification..."
-          node verify_and_update_wp.js
-          echo "WordPress verification step completed."
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+          const tickets = read('tickets.json');
+          if (tickets.date !== '2026-12-10') throw new Error('Unexpected ticket date');
+          for (const type of ['bilet_cota2', 'biletul_zilei']) {
+            const payload = read('previous-publication/output/' + type + '/shorts_payload.json');
+            if (payload.status !== 'skipped') throw new Error('Expected skipped original video: ' + type);
+          }
+          fs.copyFileSync('previous-publication/published_posts.json', 'published_posts.json');
+          JS
 
       - name: Set up Python
-        if: success() && !inputs.tickets_only
+        if: success()
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Restore Piper Romanian voice cache
-        if: success() && !inputs.tickets_only
+        if: success()
         uses: actions/cache@v4
         with:
           path: .cache/piper
@@ -306,7 +160,7 @@ jobs:
 
       - name: Install Romanian voice engines
         shell: bash
-        if: success() && !inputs.tickets_only
+        if: success()
         run: |
           set -euo pipefail
           python -m pip install --disable-pip-version-check --quiet edge-tts piper-tts
@@ -314,7 +168,7 @@ jobs:
 
       - name: Verify FFmpeg and fonts
         shell: bash
-        if: success() && !inputs.tickets_only
+        if: success()
         run: |
           set -euo pipefail
 
@@ -350,7 +204,7 @@ jobs:
       # 9A) GENERATE BILET COTA 2 PAYLOAD
       # ==================================================
       - name: Generate Bilet Cota 2 Shorts payload
-        if: success() && !inputs.tickets_only
+        if: success()
         env:
           SHORTS_TICKET_TYPE: bilet_cota2
           SHORTS_OUTPUT_DIR: output/bilet_cota2
@@ -389,7 +243,7 @@ jobs:
       # 9B) GENERATE BILETUL ZILEI PAYLOAD
       # ==================================================
       - name: Generate Biletul Zilei Shorts payload
-        if: success() && !inputs.tickets_only
+        if: success()
         env:
           SHORTS_TICKET_TYPE: biletul_zilei
           SHORTS_OUTPUT_DIR: output/biletul_zilei
@@ -428,7 +282,7 @@ jobs:
       # 10) VERIFY REQUIRED CONTENT FILES
       # ==================================================
       - name: Verify PariuVerde content engine files
-        if: success() && !inputs.tickets_only
+        if: success()
         shell: bash
         run: |
           set -euo pipefail
@@ -465,7 +319,7 @@ jobs:
       # 11) BUILD ALL AVAILABLE ROMANIAN SHORTS
       # ==================================================
       - name: Build all available PariuVerde Shorts
-        if: success() && !inputs.tickets_only
+        if: success()
         timeout-minutes: 35
         shell: bash
         run: |
@@ -485,7 +339,7 @@ jobs:
       # 12) VERIFY GENERATED SHORTS
       # ==================================================
       - name: Verify generated PariuVerde Shorts
-        if: success() && !inputs.tickets_only
+        if: success()
         shell: bash
         run: |
           set -euo pipefail
@@ -578,7 +432,7 @@ jobs:
       # 13) TEST YOUTUBE PARIUVERDE OAUTH
       # ==================================================
       - name: Test PariuVerde YouTube OAuth credentials
-        if: success() && !inputs.tickets_only
+        if: success()
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_PV_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_PV_CLIENT_SECRET }}
@@ -641,7 +495,7 @@ jobs:
       # 14) PUBLISH ALL AVAILABLE SHORTS TO YOUTUBE
       # ==================================================
       - name: Publish all available PariuVerde Shorts to YouTube
-        if: success() && !inputs.tickets_only
+        if: success()
         timeout-minutes: 30
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_PV_CLIENT_ID }}
@@ -866,51 +720,13 @@ jobs:
           cat output/publishing_summary.json
 
       - name: Embed published PariuVerde videos in WordPress articles
-        if: success() && !inputs.tickets_only
+        if: success()
         env:
           WP_URL: https://pariuverde.ro
           WP_USER: ${{ secrets.WP_USER }}
           WP_APP_PASS: ${{ secrets.WP_APP_PASS }}
           LANG: ro
         run: node embed_youtube_wp.js
-
-      - name: Publish PariuVerde tickets to Telegram
-        if: success() && !inputs.tickets_only
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_PV_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_PV_CHAT_ID }}
-          LANG: ro
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
-            echo "Telegram PariuVerde is not configured; skipping."
-            exit 0
-          fi
-          for TICKET_TYPE in bilet_cota2 biletul_zilei; do
-            TICKET_TYPE="$TICKET_TYPE" node publish/platforms/telegram.js
-          done
-
-      - name: Publish alternating PariuVerde ticket through Buffer
-        if: success() && !inputs.tickets_only
-        env:
-          BUFFER_API_KEY: ${{ secrets.BUFFER_API_KEY }}
-          BUFFER_TARGET_SERVICES: tiktok,instagram,facebook
-          # Publish to every connected channel instead of failing the entire
-          # distribution when Buffer temporarily omits one integration.
-          BUFFER_REQUIRE_ALL_TARGETS: "false"
-          BUFFER_TIME_ZONE: Europe/Bucharest
-          WP_URL: https://pariuverde.ro
-          WP_USER: ${{ secrets.WP_USER }}
-          WP_APP_PASS: ${{ secrets.WP_APP_PASS }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -z "${BUFFER_API_KEY:-}" ]; then
-            echo "Buffer is not configured; skipping."
-            exit 0
-          fi
-          node publish/platforms/buffer.js
 
       # ==================================================
       # 15) UPLOAD FINAL ARTIFACT
