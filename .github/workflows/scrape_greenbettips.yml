@@ -4,17 +4,11 @@ concurrency:
   group: greenbettips-daily-pipeline
   cancel-in-progress: false
 
-on:
-  workflow_dispatch:
-    inputs:
-      tickets_only:
-        description: Publish tickets without AI analysis or video
-        type: boolean
-        default: false
-  schedule:
-    # Keep 13:30 Romanian local time throughout summer and winter.
-    - cron: "30 13 * * *"
-      timezone: "Europe/Bucharest"
+on: workflow_dispatch
+
+permissions:
+  contents: read
+  actions: read
 
 jobs:
   scrape-build-publish:
@@ -23,7 +17,7 @@ jobs:
 
     env:
       DAY_OFFSET: "0"
-      SHORTS_RESPECT_PUBLICATION_GUARD: "true"
+      SHORTS_RESPECT_PUBLICATION_GUARD: "false"
       SHORTS_REQUIRE_EVIDENCE: "false"
       INCLUDE_LIVE: "true"
       LANG: "en"
@@ -92,141 +86,50 @@ jobs:
             --no-audit \
             --prefer-offline
 
-      # ==================================================
-      # 1) FLASHSCORE
-      # ==================================================
-      - name: Scrape Flashscore fixtures
-        timeout-minutes: 5
-        run: node scrape_mobi.js
-
-      # ==================================================
-      # 2) CLAUDIU
-      # ==================================================
-      - name: Build Claudiu Hood pool
-        timeout-minutes: 5
-        run: node scrape_claudiu_pool.js
-
-      # ==================================================
-      # 3) TALKFOOTBALL
-      # ==================================================
-      - name: Scrape TalkFootball
-        timeout-minutes: 5
-        run: node scrapers/scrape_talkfootball.js
-
-      - name: Match TalkFootball to Flashscore
-        timeout-minutes: 5
-        run: node engine/match_talkfootball_flashscore.js
-
-      - name: Inject TalkFootball into master pool
-        timeout-minutes: 5
-        run: node parsers/parse_talkfootball_as_odds.js
-
-      # ==================================================
-      # 4) PREDICTZ
-      # ==================================================
-      - name: Scrape PredictZ
-        timeout-minutes: 5
-        run: node scrapers/scrape_predictz.js
-
-      - name: Match PredictZ to Flashscore
-        timeout-minutes: 5
-        run: node engine/match_predictz_flashscore.js
-
-      - name: Inject PredictZ into master pool
-        timeout-minutes: 5
-        run: node parsers/parse_predictz_as_odds.js
-
-      # ==================================================
-      # 5) GENERATE TICKETS
-      # ==================================================
-      - name: Generate tickets from master pool
-        timeout-minutes: 5
-        env:
-          TICKETS_ONLY: ${{ inputs.tickets_only }}
-          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-          OPENAI_MODEL: "gpt-5.6-luna"
-        run: node generate_tickets_from_pool.js
-
-      # ==================================================
-      # 6) WORDPRESS HTML
-      # ==================================================
-      - name: Generate WordPress HTML
-        run: node generate_wp.js
-
-      # ==================================================
-      # 7) RAW + TICKET ARTIFACTS
-      # ==================================================
-      - name: Upload raw artifacts
-        continue-on-error: true
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: raw-output
-          path: |
-            matches.json
-            claudiu_pool.json
-            master_pool.json
-
-            predictz_pool.json
-            predictz_matched.json
-
-            predictz_match_tips.html
-            predictz_btts.html
-            predictz_btts_and_win.html
-            predictz_over_under_25.html
-
-            claudiu_cota2.html
-            claudiu_biletul_zilei.html
-            claudiu_varianta_speciala.html
-            claudiu_varianta_rezerva.html
-            claudiu_varianta_islanda.html
-
-            artifacts/talkfootball_pool.json
-            artifacts/talkfootball_matched.json
-            artifacts/talkfootball_dropped.json
-          if-no-files-found: warn
-          retention-days: 7
-
-      - name: Upload ticket artifacts
-        continue-on-error: true
-        if: always()
-        uses: actions/upload-artifact@v4
+      - name: Download original December 10 ticket data
+        uses: actions/download-artifact@v4
         with:
           name: tickets
-          path: |
-            tickets.json
-            tickets.md
-            cota2.html
-            biletul-zilei.html
-          if-no-files-found: warn
-          retention-days: 7
+          run-id: 48449859772
+          github-token: ${{ github.token }}
 
-      # ==================================================
-      # 8) WORDPRESS PUBLISHING
-      # ==================================================
-      - name: Publish posts to WordPress
-        if: success()
-        env:
-          WP_URL: https://greenbettips.com
-          WP_USER: ${{ secrets.WP_USER }}
-          WP_APP_PASS: ${{ secrets.WP_APP_PASS_GREENBET }}
-        run: node publish_wp.js
+      - name: Download original December 10 publication record
+        uses: actions/download-artifact@v4
+        with:
+          name: greenbettips-shorts-output
+          run-id: 48449859772
+          github-token: ${{ github.token }}
+          path: previous-publication
+
+      - name: Check that the original videos were skipped
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const read = file => JSON.parse(fs.readFileSync(file, 'utf8'));
+          const tickets = read('tickets.json');
+          if (tickets.date !== '2026-12-10') throw new Error('Unexpected ticket date');
+          for (const type of ['bilet_cota2', 'biletul_zilei']) {
+            const payload = read('previous-publication/output/' + type + '/shorts_payload.json');
+            if (payload.status !== 'skipped') throw new Error('Expected skipped original video: ' + type);
+          }
+          fs.copyFileSync('previous-publication/published_posts.json', 'published_posts.json');
+          JS
 
       - name: Set up Python
-        if: success() && !inputs.tickets_only
+        if: success()
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Install Edge TTS
-        if: success() && !inputs.tickets_only
+        if: success()
         run: |
           python -m pip install --upgrade pip
           python -m pip install edge-tts
           edge-tts --version
 
       - name: Install FFmpeg and fonts
-        if: success() && !inputs.tickets_only
+        if: success()
         run: |
           sudo apt-get update
 
@@ -241,7 +144,7 @@ jobs:
       # 9A) ODDS 2 PAYLOAD
       # ==================================================
       - name: Generate Odds 2 Shorts payload
-        if: success() && !inputs.tickets_only
+        if: success()
         env:
           LANG: "en"
           WP_URL: https://greenbettips.com
@@ -279,7 +182,7 @@ jobs:
       # 9B) TICKET OF THE DAY PAYLOAD
       # ==================================================
       - name: Generate Ticket of the Day Shorts payload
-        if: success() && !inputs.tickets_only
+        if: success()
         env:
           LANG: "en"
           WP_URL: https://greenbettips.com
@@ -317,7 +220,7 @@ jobs:
       # 10) VERIFY CONTENT ENGINE FILES
       # ==================================================
       - name: Verify content engine files
-        if: success() && !inputs.tickets_only
+        if: success()
         shell: bash
         run: |
           set -euo pipefail
@@ -353,7 +256,7 @@ jobs:
       # 11) BUILD ALL AVAILABLE SHORTS
       # ==================================================
       - name: Build all available Shorts
-        if: success() && !inputs.tickets_only
+        if: success()
         timeout-minutes: 35
         shell: bash
         run: |
@@ -373,7 +276,7 @@ jobs:
       # 12) VERIFY GENERATED VIDEOS
       # ==================================================
       - name: Verify generated Shorts
-        if: success() && !inputs.tickets_only
+        if: success()
         shell: bash
         run: |
           set -euo pipefail
@@ -433,7 +336,7 @@ jobs:
       # 13) TEST YOUTUBE OAUTH
       # ==================================================
       - name: Test YouTube OAuth credentials
-        if: success() && !inputs.tickets_only
+        if: success()
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
           YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
@@ -490,7 +393,7 @@ jobs:
       # 14) PUBLISH ALL AVAILABLE SHORTS TO YOUTUBE
       # ==================================================
       - name: Publish all available Shorts to YouTube
-        if: success() && !inputs.tickets_only
+        if: success()
         timeout-minutes: 30
         env:
           YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
@@ -673,53 +576,13 @@ jobs:
           cat output/publishing_summary.json
 
       - name: Embed published GreenBetTips videos in WordPress articles
-        if: success() && !inputs.tickets_only
+        if: success()
         env:
           WP_URL: https://greenbettips.com
           WP_USER: ${{ secrets.WP_USER }}
           WP_APP_PASS: ${{ secrets.WP_APP_PASS_GREENBET }}
           LANG: en
         run: node embed_youtube_wp.js
-
-      - name: Publish GreenBetTips tickets to Telegram
-        if: success() && !inputs.tickets_only
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_GBT_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_GBT_CHAT_ID }}
-          LANG: en
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] || [ -z "${TELEGRAM_CHAT_ID:-}" ]; then
-            echo "Telegram GreenBetTips is not configured; skipping."
-            exit 0
-          fi
-          for TICKET_TYPE in bilet_cota2 biletul_zilei; do
-            TICKET_TYPE="$TICKET_TYPE" node publish/platforms/telegram.js
-          done
-
-      - name: Publish alternating GreenBetTips ticket through Buffer
-        if: success() && !inputs.tickets_only
-        env:
-          BUFFER_API_KEY: ${{ secrets.BUFFER_GBT_API_KEY }}
-          BUFFER_TARGET_SERVICES: tiktok,instagram,facebook
-          BUFFER_REQUIRE_ALL_TARGETS: "false"
-          BUFFER_TIME_ZONE: Europe/Bucharest
-          BUFFER_BRAND: GreenBetTips
-          BUFFER_MEDIA_PREFIX: gbt-buffer
-          BUFFER_TITLE_COTA2: Daily Double Bet
-          BUFFER_TITLE_DAILY: Bet of the Day
-          WP_URL: https://greenbettips.com
-          WP_USER: ${{ secrets.WP_USER }}
-          WP_APP_PASS: ${{ secrets.WP_APP_PASS_GREENBET }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ -z "${BUFFER_API_KEY:-}" ]; then
-            echo "Buffer GreenBetTips is not configured; skipping."
-            exit 0
-          fi
-          node publish/platforms/buffer.js
 
       # ==================================================
       # 15) UPLOAD FINAL ARTIFACT
