@@ -47,6 +47,7 @@ jobs:
       SHORTS_TTS_RATE: "+2%"
       SHORTS_TTS_PITCH: "+1Hz"
       VOICE_PROVIDER: "edge"
+      PIPER_VOICE: "en_US-ljspeech-medium"
 
       SHORTS_PRESENTER_SCALE_MIN: "0.88"
       SHORTS_PRESENTER_SCALE_MAX: "1.02"
@@ -218,11 +219,11 @@ jobs:
         with:
           python-version: "3.12"
 
-      - name: Install Edge TTS
+      - name: Install English voice engines
         if: success() && !inputs.tickets_only
         run: |
           python -m pip install --upgrade pip
-          python -m pip install edge-tts
+          python -m pip install edge-tts piper-tts
           edge-tts --version
 
       - name: Install FFmpeg and fonts

@@ -147,7 +147,7 @@ function runPiper() {
   command(ffmpegCommand, ["-y", "-hide_banner", "-loglevel", "error", "-i", wavFile, "-codec:a", "libmp3lame", "-b:a", "128k", audioFile]);
   fs.writeFileSync(subtitlesFile, approximateSrt(text, duration), "utf8");
   fs.rmSync(wavFile, { force: true });
-  console.log(`[VOICE] Piper ${voice} generated local Romanian audio and subtitles.`);
+  console.log(`[VOICE] Piper ${voice} generated local audio and subtitles.`);
 }
 
 function runEdgeFallback() {
@@ -212,7 +212,13 @@ if (provider === "piper") {
     runEdgeFallback();
   }
 } else if (provider === "edge") {
-  runEdgeFallback();
+  try {
+    runEdgeFallback();
+  } catch (error) {
+    if (!process.env.PIPER_VOICE) throw error;
+    console.warn(`[VOICE] Edge TTS failed (${error.message}); using Piper fallback.`);
+    runPiper();
+  }
 } else if (apiKey && voiceId) {
   await runElevenLabs();
 } else {
