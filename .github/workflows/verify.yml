@@ -6,6 +6,7 @@ on:
     paths:
       - ".github/workflows/verify.yml"
       - "verify_and_update_wp_runtime.js"
+      - "verify_and_update_wp.js"
   workflow_dispatch:
     inputs:
       recheck:
@@ -55,7 +56,7 @@ jobs:
           WP_APP_PASS: ${{ secrets.WP_APP_PASS }}
           HOMEPAGE_ID: "11"
           MAX_POSTS_PER_CAT: "8"
-          RECHECK_ONCE: ${{ inputs.recheck && '1' || '0' }}
+          RECHECK_ONCE: ${{ (github.event_name == 'push' || inputs.recheck) && '1' || '0' }}
           RECHECK_LAST_N: ${{ github.event_name == 'push' && '15' || inputs.recheck_last_n }}
           MAX_ROWS_PER_POST: "10"
           VERIFY_NON_BLOCKING: "false"
@@ -73,7 +74,7 @@ jobs:
           WP_APP_PASS: ${{ secrets.WP_APP_PASS_GREENBET }}
           HOMEPAGE_ID: "2"
           MAX_POSTS_PER_CAT: "8"
-          RECHECK_ONCE: ${{ inputs.recheck && '1' || '0' }}
+          RECHECK_ONCE: ${{ (github.event_name == 'push' || inputs.recheck) && '1' || '0' }}
           RECHECK_LAST_N: ${{ github.event_name == 'push' && '15' || inputs.recheck_last_n }}
           MAX_ROWS_PER_POST: "10"
           VERIFY_NON_BLOCKING: "true"

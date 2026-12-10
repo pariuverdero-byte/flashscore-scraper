@@ -290,19 +290,6 @@ function isPending($cell) {
   );
 }
 
-function parseScore(text) {
-  const match = String(text || "").match(
-    /(\d+)\s*[:\-]\s*(\d+)/
-  );
-
-  if (!match) return null;
-
-  return {
-    h: Number(match[1]),
-    a: Number(match[2])
-  };
-}
-
 function extractTeams($row) {
   const raw = String(
     $row.find("td").eq(0).text() || ""
@@ -1043,95 +1030,33 @@ async function fetchHtml(
   }
 }
 
-function extractFinishedScore(html) {
+function extractMatchSummary(html) {
   const $ = cheerio.load(html || "");
+  const scoreBlock = $("h3 + div.detail").first();
+  const statusBlock = scoreBlock.next("div.detail");
+  const score = scoreBlock.text().trim();
+  const status = statusBlock.text().trim();
 
-  /*
-   * Remove scripts and styles to reduce garbage.
-   */
+  // Scheduled fixtures have an empty score and a kickoff date in the next block.
+  if (!score && scoreBlock.children("b").length &&
+      /^\d{2}\.\d{2}\.\d{4}\s+\d{2}:\d{2}$/.test(status)) {
+    return { scheduled: true };
+  }
 
-  $("script, style, noscript").remove();
-
-  let body = $("body")
-    .text()
-    .replace(/\s+/g, " ")
-    .trim();
-
-  /*
-   * Avoid parsing "first leg result" as FT.
-   */
-
-  body = body
-    .replace(
-      /First leg result\s*:\s*\d+\s*[-:]\s*\d+/gi,
-      " "
-    )
-    .replace(
-      /Rezultatul primei manse\s*:\s*\d+\s*[-:]\s*\d+/gi,
-      " "
-    );
-
-  const finished =
-    /Finished|Full Time|\bFT\b|\bAET\b|After Penalties|After Extra Time|Final/i.test(
-      body
-    );
-
-  if (!finished) {
+  if (!/^(?:Finished|Full Time|After Extra Time|After Penalties|Final|AET|FT)$/i.test(status)) {
     return null;
   }
 
-  /*
-   * Look for score patterns.
-   */
+  const match = score.match(/^(\d{1,2})\s*[-:]\s*(\d{1,2})(?:\s*\(([^()]*)\))?$/);
+  if (!match) return null;
 
-  const splitScore = body.match(
-    /(\d{1,2})\s*[-:]\s*(\d{1,2})\s*\(\s*(\d{1,2})\s*[-:]\s*(\d{1,2})\s*,\s*(\d{1,2})\s*[-:]\s*(\d{1,2})\s*\)\s*(?:Finished|Full Time|After Extra Time|After Penalties|Final|AET|FT)/i
-  );
-
-  if (splitScore) {
-    return {
-      ft: {
-        h: Number(splitScore[1]),
-        a: Number(splitScore[2])
-      },
-      ht: {
-        h: Number(splitScore[3]),
-        a: Number(splitScore[4])
-      },
-      secondHalf: {
-        h: Number(splitScore[5]),
-        a: Number(splitScore[6])
-      }
-    };
+  const result = { ft: { h: Number(match[1]), a: Number(match[2]) } };
+  const halves = match[3]?.match(/^(\d+)\s*[-:]\s*(\d+)\s*,\s*(\d+)\s*[-:]\s*(\d+)$/);
+  if (halves) {
+    result.ht = { h: Number(halves[1]), a: Number(halves[2]) };
+    result.secondHalf = { h: Number(halves[3]), a: Number(halves[4]) };
   }
-
-  const scorePatterns = [
-    /(\d{1,2})\s*[-:]\s*(\d{1,2})(?:\s*\([^)]*\))?\s*(?:Finished|Full Time|After Extra Time|After Penalties|Final|AET|FT)/i,
-    /(?:Finished|Full Time|After Extra Time|After Penalties|Final|AET|FT)[^0-9]{0,120}(\d{1,2})\s*[-:]\s*(\d{1,2})/i
-  ];
-
-  for (const pattern of scorePatterns) {
-    const match = body.match(pattern);
-
-    if (match) {
-      return {
-        ft: {
-          h: Number(match[1]),
-          a: Number(match[2])
-        }
-      };
-    }
-  }
-
-  /*
-   * Last-resort fallback.
-   */
-
-  const fallback = parseScore(body);
-
-  return fallback
-    ? { ft: fallback }
-    : null;
+  return result;
 }
 
 async function fetchFlashscore(matchId) {
@@ -1146,10 +1071,10 @@ async function fetchFlashscore(matchId) {
       await fetchHtml(scoreUrl);
 
     const scoreData =
-      extractFinishedScore(html);
+      extractMatchSummary(html);
 
     if (!scoreData?.ft) {
-      return null;
+      return scoreData;
     }
 
     let stats = {
@@ -1448,12 +1373,34 @@ function runSelfTests() {
     "second-half goals"
   );
 
+  assertEqual(
+    extractMatchSummary(`
+      <h3>Riga FC - Atalanta</h3>
+      <div class="detail"><b></b></div>
+      <div class="detail">10.12.2026 18:45</div>
+      <p>Riga will finally play Atalanta after a 2-0 defeat.</p>
+    `),
+    { scheduled: true },
+    "Flashscore scheduled fixture with preview scores"
+  );
+
+  assertEqual(
+    extractMatchSummary(`
+      <h3>Riga FC - Atalanta</h3>
+      <div class="detail"><b>0-0</b></div>
+      <div class="detail">Half Time</div>
+      <p>Finished 2-0 in a previous match.</p>
+    `),
+    null,
+    "Flashscore in-progress fixture with previous result"
+  );
+
   const matchData =
-    extractFinishedScore(`
+    extractMatchSummary(`
       <body>
         <h3>Betis - Real Sociedad</h3>
-        <div>1-0 (0-0,1-0)</div>
-        <div>Finished</div>
+        <div class="detail"><b>1-0</b> (0-0,1-0)</div>
+        <div class="detail">Finished</div>
       </body>
     `);
 
@@ -1726,7 +1673,13 @@ async function processPost(postSummary) {
      * Match not finished yet.
      */
 
-    if (!data) {
+    if (!data?.ft) {
+      if (data?.scheduled && !isPending($status)) {
+        $status.text("⏳");
+        $row.attr("data-status", "pending");
+        changed = true;
+        console.log(`[POST ${postId}] ${matchId} => PENDING (scheduled fixture)`);
+      }
       continue;
     }
 

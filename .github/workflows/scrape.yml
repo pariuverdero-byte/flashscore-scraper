@@ -29,6 +29,7 @@ jobs:
       INCLUDE_LIVE: "true"
       LANG: "ro"
       SHORTS_RESPECT_PUBLICATION_GUARD: "true"
+      SHORTS_REQUIRE_EVIDENCE: "false"
 
       CLAUDIU_MIN_ODD: "1.15"
 
