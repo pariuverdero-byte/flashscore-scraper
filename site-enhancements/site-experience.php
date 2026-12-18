@@ -15,6 +15,22 @@ if (wp_parse_url(home_url(), PHP_URL_HOST) === 'greenbettips.com') {
         return $category;
     });
 
+    // Rank Math still carries the PariuVerde brand in og:site_name and the
+    // Organization schema. Rewrite only the <head>, on every page.
+    add_action('template_redirect', function () {
+        if (is_feed()) return;
+        ob_start(function ($html) {
+            $end = stripos($html, '</head>');
+            if ($end === false) return $html;
+            $head = strtr(substr($html, 0, $end), [
+                'property="og:site_name" content="PariuVerde.ro"' => 'property="og:site_name" content="GreenBetTips.com"',
+                '"name":"PariuVerde.ro"' => '"name":"GreenBetTips.com"',
+                'contact@pariuverde.ro' => 'contact@greenbettips.com',
+            ]);
+            return $head . substr($html, $end);
+        });
+    }, 1);
+
     // The shared Elementor template can serve cached widget HTML.
     add_action('template_redirect', function () {
         if (is_front_page() || is_feed()) return;
@@ -37,6 +53,24 @@ if (wp_parse_url(home_url(), PHP_URL_HOST) === 'greenbettips.com') {
         });
     });
 }
+
+// The mobile header still used the theme's demo menu (Services, About,
+// Reviews, Why Us), whose anchors point to sections that do not exist.
+// Show the real primary menu on mobile too.
+add_filter('wp_nav_menu_args', function ($args) {
+    if (($args['theme_location'] ?? '') === 'mobile_menu' && has_nav_menu('primary')) {
+        $args['theme_location'] = 'primary';
+    }
+    return $args;
+});
+
+// "#contact" only exists on the homepage; point it there from every page.
+add_filter('nav_menu_link_attributes', function ($atts) {
+    if (($atts['href'] ?? '') === '#contact' && !is_front_page()) {
+        $atts['href'] = home_url('/#contact');
+    }
+    return $atts;
+});
 
 add_filter('the_content', function ($content) {
     if (is_admin() || !is_string($content) || $content === '') return $content;
@@ -152,6 +186,13 @@ add_action('wp_footer', function () {
         });
       });
       document.querySelectorAll('a.elementor-social-icon-x-twitter:not([href]),a.elementor-social-icon-whatsapp:not([href])').forEach(a => a.closest('.elementor-grid-item')?.remove());
+      // Header icons with no real profile behind them (e.g. Twitter) only point to "#".
+      document.querySelectorAll('a.ast-builder-social-element[href="#"]').forEach(a => a.remove());
+      // The footer e-mail address is rendered as a link without href.
+      document.querySelectorAll('a:not([href])').forEach(a => {
+        const email=a.textContent.trim();
+        if(/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email)) a.href=`mailto:${email}`;
+      });
       const socialWrap=document.querySelector('.elementor-element[data-id="6079c56f"] .elementor-social-icons-wrapper');
       const addSocial=(network,url,color,path)=>{
         if(!socialWrap || socialWrap.querySelector(`.pv-social-${network}`) || socialWrap.querySelector(`.elementor-social-icon-${network}`)) return;
