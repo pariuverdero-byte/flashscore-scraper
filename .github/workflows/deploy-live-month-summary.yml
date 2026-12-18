@@ -1,0 +1,41 @@
+name: Deploy live month summary endpoint
+
+# Installs the read-only /pv-live-calibration/v1/month-summary endpoint used by
+# the monthly results video, as a Code Snippet on pariuverde.ro (where the
+# live-signal history for both sites is kept).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - live-betting/wordpress/pv-live-month-summary.php
+      - .github/workflows/deploy-live-month-summary.yml
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Deploy snippet to pariuverde.ro
+        env:
+          WP_URL: https://pariuverde.ro
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASS: ${{ secrets.WP_APP_PASS }}
+          SNIPPET_FILE: live-betting/wordpress/pv-live-month-summary.php
+          SNIPPET_NAME: PV Live – Monthly summary endpoint
+          SNIPPET_DESC: Read-only live signal totals per month and site for the monthly results video. Managed by GitHub.
+          SNIPPET_SCOPE: global
+        run: node site-enhancements/deploy-code-snippet.js
+      - name: Check the endpoint answers
+        env:
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASS: ${{ secrets.WP_APP_PASS }}
+        run: |
+          set -euo pipefail
+          MONTH=$(TZ=Europe/Bucharest date -d "$(date +%Y-%m-01) -1 month" +%Y-%m)
+          for SITE in pariuverde.ro greenbettips.com; do
+            curl -fsS -u "${WP_USER}:${WP_APP_PASS}" \
+              "https://pariuverde.ro/wp-json/pv-live-calibration/v1/month-summary?month=${MONTH}&site=${SITE}" \
+              | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const r=JSON.parse(s);console.log(r.site,r.month,'intervals',r.intervals,'matches',r.match_count,'unique signals',r.summary.episodes,JSON.stringify(r.summary.outcomes))})"
+          done
