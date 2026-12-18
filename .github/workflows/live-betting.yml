@@ -85,6 +85,8 @@ jobs:
           TELEGRAM_PV_CHAT_ID: ${{ secrets.TELEGRAM_PV_CHAT_ID }}
           TELEGRAM_GBT_BOT_TOKEN: ${{ secrets.TELEGRAM_GBT_BOT_TOKEN }}
           TELEGRAM_GBT_CHAT_ID: ${{ secrets.TELEGRAM_GBT_CHAT_ID }}
+          # Daily cap per channel: a number, or "unlimited".
+          LIVE_TELEGRAM_MAX_SIGNALS_PER_DAY: unlimited
         run: node live-betting/scripts/publish-telegram.js
 
       - name: Save live state
