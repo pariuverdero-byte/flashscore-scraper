@@ -2,7 +2,9 @@ import fs from "node:fs/promises";
 
 const feedFile = process.env.LIVE_FEED_FILE || "live-betting/data/live_feed.json";
 const stateFile = process.env.LIVE_TELEGRAM_STATE_FILE || "live-betting/data/telegram_sent.json";
-const maxSignalsPerDay = Math.max(0, Number(process.env.LIVE_TELEGRAM_MAX_SIGNALS_PER_DAY || 4));
+// "unlimited" removes the daily cap; otherwise a number (default 4).
+const rawSignalLimit = String(process.env.LIVE_TELEGRAM_MAX_SIGNALS_PER_DAY || "4").trim().toLowerCase();
+const maxSignalsPerDay = rawSignalLimit === "unlimited" ? Infinity : Math.max(0, Number(rawSignalLimit) || 0);
 const localDay = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Bucharest" }).format(new Date());
 const targets = [
   { lang: "ro", token: process.env.TELEGRAM_PV_BOT_TOKEN, chatId: process.env.TELEGRAM_PV_CHAT_ID, site: "https://pariuverde.ro", telegram: "https://t.me/pariuverde" },
