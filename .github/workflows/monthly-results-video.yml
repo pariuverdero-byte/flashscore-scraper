@@ -1,0 +1,131 @@
+name: Monthly results video (RO + INT)
+
+# On the 4th of every month, builds a slides-only video (no presenter) for
+# pariuverde.ro and greenbettips.com with last month's results: correct events,
+# a units (u.i.) simulation and the live-zone report. Publishes to YouTube.
+
+on:
+  schedule:
+    # 07:00 UTC = 09:00 Romania in winter, 10:00 in summer.
+    - cron: "0 7 4 * *"
+  workflow_dispatch:
+    inputs:
+      month:
+        description: "Month to report, YYYY-MM (empty = previous month)"
+        required: false
+        default: ""
+      dry_run:
+        description: "Only render the videos (download them from the run artifacts); do not publish"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: monthly-results-video
+  cancel-in-progress: false
+
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - site: pariuverde
+            language: ro
+          - site: greenbettips
+            language: en
+
+    env:
+      MONTHLY_SITE_KEY: ${{ matrix.site }}
+      MONTHLY_MONTH: ${{ inputs.month }}
+      MONTHLY_OUTPUT_ROOT: output/monthly
+      DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run || false }}
+      YOUTUBE_PRIVACY_STATUS: public
+      # Narration: same voices as the daily Shorts, never the presenter video.
+      VOICE_PROVIDER: ${{ matrix.language == 'ro' && 'piper' || 'edge' }}
+      PIPER_VOICE: ${{ matrix.language == 'ro' && 'ro_RO-mihai-medium' || 'en_US-ljspeech-medium' }}
+      EDGE_TTS_VOICE: ${{ matrix.language == 'ro' && 'ro-RO-EmilNeural' || 'en-US-AndrewNeural' }}
+      EDGE_TTS_RATE: "+1%"
+      EDGE_TTS_PITCH: "+1Hz"
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      - name: Install Node dependencies and Chromium
+        run: |
+          set -euo pipefail
+          npm install cheerio@^1.0.0-rc.12 googleapis playwright --no-fund --no-audit
+          npx playwright install --with-deps chromium
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Restore Piper voice cache
+        uses: actions/cache@v4
+        with:
+          path: .cache/piper
+          key: piper-${{ env.PIPER_VOICE }}-v1
+
+      - name: Install voice engines, FFmpeg and fonts
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --quiet edge-tts piper-tts
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          sudo apt-get install -y fonts-dejavu-core >/dev/null 2>&1 || true
+
+      - name: Collect last month's results
+        env:
+          WP_USER: ${{ secrets.WP_USER }}
+          WP_APP_PASS: ${{ matrix.site == 'greenbettips' && secrets.WP_APP_PASS_GREENBET || secrets.WP_APP_PASS }}
+          # The live-signal history for both sites is kept on the pariuverde.ro hosting.
+          LIVE_WP_USER: ${{ secrets.WP_USER }}
+          LIVE_WP_APP_PASS: ${{ secrets.WP_APP_PASS }}
+        run: node monthly/collect_month.js
+
+      - name: Render slides video
+        run: node monthly/render_monthly_video.js
+
+      - name: Publish to YouTube
+        if: env.DRY_RUN != 'true'
+        env:
+          YOUTUBE_CLIENT_ID: ${{ matrix.site == 'pariuverde' && secrets.YOUTUBE_PV_CLIENT_ID || secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ matrix.site == 'pariuverde' && secrets.YOUTUBE_PV_CLIENT_SECRET || secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ matrix.site == 'pariuverde' && secrets.YOUTUBE_PV_REFRESH_TOKEN || secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          set -euo pipefail
+          DIR="output/monthly/${MONTHLY_SITE_KEY}"
+          STATUS=$(node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(process.argv[1],'utf8')).status||'')" "$DIR/distribution_manifest.json")
+          if [ "$STATUS" != "ready" ]; then
+            echo "No video for ${MONTHLY_SITE_KEY}; nothing to publish."
+            exit 0
+          fi
+          DISTRIBUTION_MANIFEST_FILE="$DIR/distribution_manifest.json" \
+          DISTRIBUTION_RESULTS_FILE="$DIR/distribution_results.json" \
+          node publish/platforms/youtube.js
+          cat "$DIR/distribution_results.json"
+
+      - name: Upload video and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: monthly-video-${{ matrix.site }}-${{ github.run_number }}
+          path: |
+            output/monthly/${{ matrix.site }}/monthly.mp4
+            output/monthly/${{ matrix.site }}/report.json
+            output/monthly/${{ matrix.site }}/distribution_*.json
+            output/monthly/${{ matrix.site }}/work/*.png
+          if-no-files-found: warn
+          retention-days: 30
