@@ -60,31 +60,24 @@ async function fetchTickets() {
   return posts.map(parseTicketPost).filter(Boolean);
 }
 
-// Live history is collected on the pariuverde.ro hosting for both sites.
+// Live history is collected on the pariuverde.ro hosting for both sites. Only
+// the month-summary endpoint counts each match + market once; without it the
+// live slide is skipped rather than showing inflated interval counts.
 async function fetchLive() {
   const headers = auth(process.env.LIVE_WP_USER, process.env.LIVE_WP_APP_PASS);
   if (!headers.Authorization) {
     console.warn("[MONTHLY] Live history credentials missing; live slide skipped.");
     return null;
   }
-  const base = "https://pariuverde.ro/wp-json/pv-live-calibration/v1";
   try {
     const params = new URLSearchParams({ month, site: site.host });
-    const { body } = await getJson(`${base}/month-summary?${params}`, headers);
+    const { body } = await getJson(`https://pariuverde.ro/wp-json/pv-live-calibration/v1/month-summary?${params}`, headers);
+    console.log(`[MONTHLY] Live ${site.host}: ${body.intervals} logged intervals, ${body.match_count} matches, ${body.summary?.episodes} unique signals.`);
     return body.summary;
   } catch (error) {
-    console.warn(`[MONTHLY] month-summary endpoint unavailable (${error.message}).`);
+    console.warn(`[MONTHLY] month-summary endpoint unavailable (${error.message}); live slide skipped.`);
+    return null;
   }
-  // Older plugin versions only expose pariuverde.ro for the previous month.
-  if (site.host !== "pariuverde.ro") return null;
-  try {
-    const { body } = await getJson(`${base}/monthly`, headers);
-    if (body.month === month) return body.summary;
-    console.warn(`[MONTHLY] Legacy endpoint returned ${body.month}, not ${month}.`);
-  } catch (error) {
-    console.warn(`[MONTHLY] Legacy live endpoint failed: ${error.message}`);
-  }
-  return null;
 }
 
 const tickets = await fetchTickets();

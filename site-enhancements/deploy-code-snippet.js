@@ -3,10 +3,10 @@ import fs from "node:fs";
 const siteUrl = String(process.env.WP_URL || "").replace(/\/+$/, "");
 const user = String(process.env.WP_USER || "");
 const appPass = String(process.env.WP_APP_PASS || "");
-const snippetName = "PV Network – Social links and Telegram invite";
+const snippetName = process.env.SNIPPET_NAME || "PV Network – Social links and Telegram invite";
 if (!siteUrl || !user || !appPass) throw new Error("Missing WordPress deployment configuration");
 
-const code = fs.readFileSync("site-enhancements/site-experience.php", "utf8");
+const code = fs.readFileSync(process.env.SNIPPET_FILE || "site-enhancements/site-experience.php", "utf8");
 const endpoint = `${siteUrl}/wp-json/code-snippets/v1/snippets`;
 const headers = {
   Authorization: `Basic ${Buffer.from(`${user}:${appPass}`).toString("base64")}`,
@@ -18,9 +18,9 @@ if (!listResponse.ok) throw new Error(`Could not list snippets: HTTP ${listRespo
 const existing = (await listResponse.json()).find(item => item.name === snippetName);
 const body = JSON.stringify({
   name: snippetName,
-  desc: "Shared site enhancements, social links and optional PayPal support at 5, 15 and 30 minutes of visible browsing.",
+  desc: process.env.SNIPPET_DESC || "Shared site enhancements, social links and optional PayPal support at 5, 15 and 30 minutes of visible browsing.",
   code,
-  scope: "front-end",
+  scope: process.env.SNIPPET_SCOPE || "front-end",
   tags: ["pariuverde-network", "managed-by-github"],
   active: true,
   priority: 10,

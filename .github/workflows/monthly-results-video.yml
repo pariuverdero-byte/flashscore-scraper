@@ -6,8 +6,8 @@ name: Monthly results video (RO + INT)
 
 on:
   schedule:
-    # 07:00 UTC = 09:00 Romania in winter, 10:00 in summer.
-    - cron: "0 7 4 * *"
+    # 07:23 UTC = 09:23 Romania in winter (off the busy top of the hour, when GitHub drops more scheduled runs).
+    - cron: "23 7 4 * *"
   workflow_dispatch:
     inputs:
       month:
