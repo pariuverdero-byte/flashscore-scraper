@@ -60,7 +60,8 @@ async function fetchTickets() {
   return posts.map(parseTicketPost).filter(Boolean);
 }
 
-// Live history is collected on the pariuverde.ro hosting for both sites. Only
+// The live signals are the same on both sites, so both videos report the
+// pariuverde.ro history (the only site whose feed is logged). Only
 // the month-summary endpoint counts each match + market once; without it the
 // live slide is skipped rather than showing inflated interval counts.
 async function fetchLive() {
@@ -70,9 +71,10 @@ async function fetchLive() {
     return null;
   }
   try {
-    const params = new URLSearchParams({ month, site: site.host });
+    const liveSite = process.env.MONTHLY_LIVE_SITE || "pariuverde.ro";
+    const params = new URLSearchParams({ month, site: liveSite });
     const { body } = await getJson(`https://pariuverde.ro/wp-json/pv-live-calibration/v1/month-summary?${params}`, headers);
-    console.log(`[MONTHLY] Live ${site.host}: ${body.intervals} logged intervals, ${body.match_count} matches, ${body.summary?.episodes} unique signals.`);
+    console.log(`[MONTHLY] Live ${liveSite}: ${body.intervals} logged intervals, ${body.match_count} matches, ${body.summary?.episodes} unique signals.`);
     return body.summary;
   } catch (error) {
     console.warn(`[MONTHLY] month-summary endpoint unavailable (${error.message}); live slide skipped.`);
