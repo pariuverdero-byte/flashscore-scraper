@@ -50,9 +50,9 @@ function pv_cal_summary($rows) {
     return ['episodes' => count($rows), 'outcomes' => $counts, 'groups' => $groups];
 }
 
-function pv_cal_rows($history, $month) {
-    return array_values(array_filter($history['records'] ?? [], function ($row) use ($month) {
-        return ($row['site'] ?? '') === 'pariuverde.ro' &&
+function pv_cal_rows($history, $month, $site = 'pariuverde.ro') {
+    return array_values(array_filter($history['records'] ?? [], function ($row) use ($month, $site) {
+        return ($row['site'] ?? '') === $site &&
             pv_cal_local($row['firstSeenAt'] ?? '', 'Y-m') === $month;
     }));
 }
@@ -161,6 +161,32 @@ add_action('rest_api_init', function () {
         ],
         ['methods' => 'POST', 'permission_callback' => function () { return current_user_can('manage_options'); },
             'callback' => 'pv_cal_deliver'],
+    ]);
+    // Read-only monthly totals for any closed month and site (monthly results video).
+    register_rest_route('pv-live-calibration/v1', '/month-summary', [
+        'methods' => 'GET',
+        'permission_callback' => function () { return current_user_can('manage_options'); },
+        'args' => [
+            'month' => ['required' => true, 'validate_callback' => function ($value) {
+                return is_string($value) && preg_match('/^\d{4}-(?:0[1-9]|1[0-2])$/D', $value);
+            }],
+            'site' => ['required' => true, 'validate_callback' => function ($value) {
+                return in_array($value, ['pariuverde.ro', 'greenbettips.com'], true);
+            }],
+        ],
+        'callback' => function ($request) {
+            $history = pv_cal_read('history.json');
+            if (!is_array($history) || !is_array($history['records'] ?? null)) {
+                return new WP_Error('pv_history_missing', 'Jurnal indisponibil.', ['status' => 503]);
+            }
+            $month = $request->get_param('month');
+            $site = $request->get_param('site');
+            return rest_ensure_response([
+                'month' => $month,
+                'site' => $site,
+                'summary' => pv_cal_summary(pv_cal_rows($history, $month, $site)),
+            ]);
+        },
     ]);
 });
 
