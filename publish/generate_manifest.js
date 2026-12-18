@@ -326,12 +326,10 @@ function main() {
 
   const socialLinks = language === "ro" ? {
     youtube: "https://www.youtube.com/@pontverde",
-    instagram: "https://www.instagram.com/nick_verde_2025/",
-    tiktok: "https://www.tiktok.com/@nicu_pariuverde"
+    instagram: "https://www.instagram.com/nick_verde_2025/"
   } : {
     youtube: "https://www.youtube.com/@GreenBetTips",
-    instagram: "https://www.instagram.com/nick_verde_2025/",
-    tiktok: "https://www.tiktok.com/@greenbtps"
+    instagram: "https://www.instagram.com/nick_verde_2025/"
   };
 
   const promotionCycle = Math.floor(Date.now() / (3 * 24 * 60 * 60 * 1000));

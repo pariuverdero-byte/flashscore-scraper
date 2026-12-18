@@ -11,7 +11,7 @@ const MEDIA_PREFIX = String(process.env.BUFFER_MEDIA_PREFIX || "pv-buffer").trim
 const REQUIRE_ALL_TARGETS = String(process.env.BUFFER_REQUIRE_ALL_TARGETS || "true").trim().toLowerCase() !== "false";
 const TITLE_COTA2 = String(process.env.BUFFER_TITLE_COTA2 || "Bilet Cota 2").trim();
 const TITLE_DAILY = String(process.env.BUFFER_TITLE_DAILY || "Biletul Zilei").trim();
-const TARGET_SERVICES = String(process.env.BUFFER_TARGET_SERVICES || "tiktok,instagram,facebook")
+const TARGET_SERVICES = String(process.env.BUFFER_TARGET_SERVICES || "instagram,facebook")
   .split(",")
   .map(value => value.trim().toLowerCase())
   .filter(Boolean);
