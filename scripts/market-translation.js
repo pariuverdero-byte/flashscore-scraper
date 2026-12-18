@@ -14,10 +14,17 @@ function translate(raw) {
   if (/\bambele\s+echipe\s+marcheaza\b/.test(normalized)) {
     return `Both teams to score${/\bnu\b/.test(normalized) ? " – No" : ""}`;
   }
-  let match = value.match(/^(?:(.+?)\s+)?minim\s+(\d+)\s+gol(?:uri)?(?:\s+marcat[ei]?)?(?:\s+[îi]n\s+meci)?$/i);
+  const halfOf = (text) => {
+    const half = plain(text || "");
+    if (/prima\s+repriz/.test(half)) return " 1st half";
+    if (/repriz[ae]\s+(?:secunda|a\s+doua|2)/.test(half)) return " 2nd half";
+    return "";
+  };
+  let match = value.match(/^(?:(.+?)\s+)?minim\s+(\d+)\s+gol(?:uri)?(?:\s+marcat[ei]?)?(?:\s+[îi]n\s+(meci|prima\s+repriz[ăa]|repriza\s+(?:secund[ăa]|a\s+doua|2)))?$/i);
   if (match) {
     const minimum = `at least ${match[2]} ${match[2] === "1" ? "goal" : "goals"}`;
-    return match[1] ? `${match[1]} to score ${minimum}` : `Total goals: ${minimum}`;
+    const half = halfOf(match[3]);
+    return match[1] ? `${match[1]} to score ${minimum}${half}` : `Total goals${half}: ${minimum}`;
   }
   match = normalized.match(/interval\s+(\d+)\s*-\s*(\d+)/);
   if (match) return `Total goals${normalized.includes("prima repriz") ? " 1st half" : ""}: ${match[1]}–${match[2]}`;
@@ -26,7 +33,9 @@ function translate(raw) {
     [/victorie oaspe[tț]i/gi, "Away win"], [/\begal\b/gi, "Draw"],
     [/peste/gi, "Over"], [/\bsub\b/gi, "Under"], [/goluri/gi, "goals"],
     [/\bgol\b/gi, "goal"], [/cornere/gi, "corners"],
-    [/cartona[sș]e/gi, "cards"], [/prima repriz[ăa]/gi, "1st half"],
+    [/cartona[sș]e/gi, "cards"],
+    [/(?:[îi]n\s+)?repriza\s+(?:secund[ăa]|a\s+doua|2)/gi, "2nd half"],
+    [/(?:[îi]n\s+)?prima repriz[ăa]/gi, "1st half"],
     [/\bsi\b|\bși\b/gi, "&"], [/pauz[ăa]/gi, "Half-time"],
     [/\bfinal\b/gi, "Full-time"]
   ];

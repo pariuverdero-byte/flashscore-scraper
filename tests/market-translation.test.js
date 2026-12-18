@@ -53,3 +53,10 @@ test("the post repair changes only the affected market phrase", () => {
   assert.equal(repairMarketText(post), "Crystal Palace: Goal scored in both halves @ 1.52; Over 1.5 goals");
   assert.equal(repairMarketText(repairMarketText(post)), repairMarketText(post));
 });
+
+test("second-half and first-half markets translate instead of aborting ticket generation", () => {
+  assert.equal(englishMarketLabel("", "Minim 2 goluri marcate în repriza secundă"), "Total goals 2nd half: at least 2 goals");
+  assert.equal(englishMarketLabel("", "Minim 1 gol marcat în prima repriză"), "Total goals 1st half: at least 1 goal");
+  assert.equal(englishMarketLabel("", "Peste 1.5 goluri în repriza a doua"), "Over 1.5 goals 2nd half");
+  assert.equal(englishMarketLabel("", "Peste 0.5 goluri în prima repriză"), "Over 0.5 goals 1st half");
+});
