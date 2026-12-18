@@ -67,6 +67,9 @@ jobs:
         run: node live-betting/scripts/run-once.js
 
       - name: Publish live signals to control plane
+        # The control plane is an extra consumer; a 402 from Vercel stopped the
+        # WordPress and Telegram steps below for weeks. Never block them on it.
+        continue-on-error: true
         env:
           CONTROL_API_TOKEN: ${{ secrets.CONTROL_API_TOKEN }}
           CONTROL_PLANE_URL: https://liveedge-control.vercel.app
