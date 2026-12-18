@@ -31,24 +31,46 @@ function esc(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
+// Errors raised before a connection exists, so the message was never sent
+// and a retry cannot post it twice.
+const CONNECT_ERRORS = new Set(["ETIMEDOUT", "ENETUNREACH", "ECONNREFUSED", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]);
+function isConnectError(error) {
+  const cause = error?.cause;
+  const codes = [cause?.code, ...(cause?.errors || []).map(item => item?.code)];
+  return codes.some(code => CONNECT_ERRORS.has(code));
+}
+
 async function send(target, text, options = {}) {
-  const response = await fetch(`https://api.telegram.org/bot${target.token}/sendMessage`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ chat_id: target.chatId, text, parse_mode: "HTML", disable_web_page_preview: options.preview === false }),
-  });
+  let response;
+  for (let attempt = 1; ; attempt++) {
+    try {
+      response = await fetch(`https://api.telegram.org/bot${target.token}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ chat_id: target.chatId, text, parse_mode: "HTML", disable_web_page_preview: options.preview === false }),
+      });
+      break;
+    } catch (error) {
+      if (attempt >= 3 || !isConnectError(error)) throw error;
+      console.warn(`[LIVE-TELEGRAM] ${target.lang}: connection failed (${error.cause?.code || error.message}), retry ${attempt}/2`);
+      await new Promise(resolve => setTimeout(resolve, 3000 * attempt));
+    }
+  }
   const result = await response.json();
   if (!response.ok || !result.ok) throw new Error(`${target.lang}: ${result.description || `HTTP ${response.status}`}`);
   return result.result.message_id;
 }
 
+const failures = [];
 for (const target of targets) {
+  try {
   state.sent[target.lang] ||= [];
   const today = localDay();
   if (state.daily[target.lang]?.date !== today) state.daily[target.lang] = { date: today, count: 0 };
   const sent = new Set(state.sent[target.lang]);
   let dailyCount = Number(state.daily[target.lang].count || 0);
   let dailyLimitReached = false;
+  try {
   for (const match of feed.matches || []) {
     for (const signal of match.signals || []) {
       if (!signal.id || sent.has(signal.id)) continue;
@@ -81,8 +103,12 @@ for (const target of targets) {
     }
     if (dailyLimitReached) break;
   }
-  state.sent[target.lang] = [...sent].slice(-500);
-  state.daily[target.lang] = { date: today, count: dailyCount };
+  } finally {
+    // Keep what was already delivered even if a later send fails, so the
+    // next run does not post the same signals again.
+    state.sent[target.lang] = [...sent].slice(-500);
+    state.daily[target.lang] = { date: today, count: dailyCount };
+  }
   if (dailyLimitReached) console.log(`[LIVE-TELEGRAM] ${target.lang}: daily signal limit reached (${maxSignalsPerDay})`);
 
   const now = Date.now();
@@ -98,7 +124,13 @@ for (const target of targets) {
     state.promotionIndex[target.lang] = index + 1;
     console.log(`[LIVE-TELEGRAM] ${target.lang}: promoted ${network}`);
   }
+  } catch (error) {
+    // One channel failing must not stop the other or lose saved state.
+    console.error(`[LIVE-TELEGRAM] ${target.lang}: ${error.message}${error.cause?.code ? ` (${error.cause.code})` : ""}`);
+    failures.push(target.lang);
+  }
 }
 
 await fs.mkdir("live-betting/data", { recursive: true });
 await fs.writeFile(stateFile, JSON.stringify(state, null, 2));
+if (failures.length) process.exitCode = 1;
