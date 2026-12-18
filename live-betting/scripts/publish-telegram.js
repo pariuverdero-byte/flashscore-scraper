@@ -13,12 +13,10 @@ const targets = [
 
 const social = {
   ro: [
-    ["TikTok", "https://www.tiktok.com/@nicu_pariuverde"],
     ["YouTube", "https://www.youtube.com/@pontverde"],
     ["Instagram", "https://www.instagram.com/nick_verde_2025/"],
   ],
   en: [
-    ["TikTok", "https://www.tiktok.com/@greenbtps"],
     ["YouTube", "https://www.youtube.com/@GreenBetTips"],
     ["Instagram", "https://www.instagram.com/nick_verde_2025/"],
   ],

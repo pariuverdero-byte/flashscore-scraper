@@ -703,7 +703,7 @@ jobs:
         if: success() && !inputs.tickets_only
         env:
           BUFFER_API_KEY: ${{ secrets.BUFFER_GBT_API_KEY }}
-          BUFFER_TARGET_SERVICES: tiktok,instagram,facebook
+          BUFFER_TARGET_SERVICES: instagram,facebook
           BUFFER_REQUIRE_ALL_TARGETS: "false"
           BUFFER_TIME_ZONE: Europe/Bucharest
           BUFFER_BRAND: GreenBetTips

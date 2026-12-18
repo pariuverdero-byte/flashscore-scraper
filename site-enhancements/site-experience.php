@@ -126,7 +126,6 @@ add_action('wp_footer', function () {
         'telegram' => 'https://t.me/greenbettips_com',
         'facebook' => 'https://www.facebook.com/profile.php?id=61593989710772',
         'instagram' => 'https://www.instagram.com/nick_verde_2025/',
-        'tiktok' => 'https://www.tiktok.com/@greenbtps',
         'youtube' => 'https://www.youtube.com/@GreenBetTips',
         'title' => 'Get today’s picks instantly',
         'copy' => 'Join our Telegram channel for the daily tickets and clearly marked LIVE betting signals.',
@@ -137,7 +136,6 @@ add_action('wp_footer', function () {
         'telegram' => 'https://t.me/pariuverde',
         'facebook' => 'https://www.facebook.com/profile.php?id=61594437740933',
         'instagram' => 'https://www.instagram.com/nick_verde_2025/',
-        'tiktok' => 'https://www.tiktok.com/@nicu_pariuverde',
         'youtube' => 'https://www.youtube.com/@pontverde',
         'title' => 'Primește ponturile imediat',
         'copy' => 'Intră pe canalul nostru de Telegram pentru biletele zilei și semnalele de pariere marcate clar LIVE.',
@@ -185,6 +183,8 @@ add_action('wp_footer', function () {
           a.href=url; a.target='_blank'; a.rel='noopener noreferrer';
         });
       });
+      // TikTok accounts are suspended: hide any TikTok links rendered by the theme.
+      document.querySelectorAll('a[href*="tiktok.com"],a.elementor-social-icon-tiktok,a.ast-tiktok').forEach(a => (a.closest('.elementor-grid-item') || a).remove());
       document.querySelectorAll('a.elementor-social-icon-x-twitter:not([href]),a.elementor-social-icon-whatsapp:not([href])').forEach(a => a.closest('.elementor-grid-item')?.remove());
       // Header icons with no real profile behind them (e.g. Twitter) only point to "#".
       document.querySelectorAll('a.ast-builder-social-element[href="#"]').forEach(a => a.remove());
@@ -201,7 +201,6 @@ add_action('wp_footer', function () {
         socialWrap.appendChild(item);
       };
       addSocial('instagram',c.instagram,'#c13584','M224.1 141c-63.6 0-114.9 51.3-114.9 114.9s51.3 114.9 114.9 114.9S339 319.5 339 255.9 287.7 141 224.1 141zm0 189.6c-41.1 0-74.7-33.5-74.7-74.7s33.5-74.7 74.7-74.7 74.7 33.5 74.7 74.7-33.6 74.7-74.7 74.7zm146.4-194.3c0 14.9-12 26.8-26.8 26.8-14.9 0-26.8-12-26.8-26.8s12-26.8 26.8-26.8 26.8 12 26.8 26.8zm76.1 27.2c-1.7-35.9-9.9-67.7-36.2-93.9-26.2-26.2-58-34.4-93.9-36.2-37-2.1-147.9-2.1-184.9 0-35.8 1.7-67.6 9.9-93.9 36.1s-34.4 58-36.2 93.9c-2.1 37-2.1 147.9 0 184.9 1.7 35.9 9.9 67.7 36.2 93.9s58 34.4 93.9 36.2c37 2.1 147.9 2.1 184.9 0 35.9-1.7 67.7-9.9 93.9-36.2 26.2-26.2 34.4-58 36.2-93.9 2.1-37 2.1-147.8 0-184.8z');
-      addSocial('tiktok',c.tiktok,'#111','M448 209.9a210.1 210.1 0 0 1-122.8-39.3v178.7A162.6 162.6 0 1 1 185 188v89.9a74.6 74.6 0 1 0 52.2 71.3V0h88a121.2 121.2 0 0 0 1.9 22.2A122.2 122.2 0 0 0 381 102.4a121.4 121.4 0 0 0 67 20.1z');
       if (document.getElementById('pv-support-dialog')) return;
       const en=c.brand==='GreenBetTips.com';
       const t=en ? {
@@ -221,7 +220,7 @@ add_action('wp_footer', function () {
       dialog.id='pv-support-dialog'; dialog.className='pv-support-dialog pv-tg-card';
       dialog.setAttribute('aria-labelledby','pv-support-title');
       dialog.setAttribute('aria-describedby','pv-support-copy');
-      dialog.innerHTML=`<button type="button" class="pv-tg-close" aria-label="${t.dismiss}">×</button><div class="pv-support-heart" aria-hidden="true">♡</div><h2 id="pv-support-title">${t.title}</h2><p id="pv-support-copy">${t.copy}</p><a class="pv-tg-join pv-support-paypal" href="${paypal.href}" target="_blank" rel="noopener noreferrer">${t.donate} ↗</a><small class="pv-support-email">pariuverdero@gmail.com</small><p class="pv-support-social-copy">${t.social}</p><div class="pv-support-socials">${[['youtube',t.youtube],['facebook','Facebook'],['instagram','Instagram'],['tiktok','TikTok'],['telegram','Telegram']].map(([network,label])=>`<a href="${c[network]}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`).join('')}</div><button type="button" class="pv-tg-later">${t.close}</button><small class="pv-tg-note">${t.note}</small>`;
+      dialog.innerHTML=`<button type="button" class="pv-tg-close" aria-label="${t.dismiss}">×</button><div class="pv-support-heart" aria-hidden="true">♡</div><h2 id="pv-support-title">${t.title}</h2><p id="pv-support-copy">${t.copy}</p><a class="pv-tg-join pv-support-paypal" href="${paypal.href}" target="_blank" rel="noopener noreferrer">${t.donate} ↗</a><small class="pv-support-email">pariuverdero@gmail.com</small><p class="pv-support-social-copy">${t.social}</p><div class="pv-support-socials">${[['youtube',t.youtube],['facebook','Facebook'],['instagram','Instagram'],['telegram','Telegram']].map(([network,label])=>`<a href="${c[network]}" target="_blank" rel="noopener noreferrer">${label} ↗</a>`).join('')}</div><button type="button" class="pv-tg-later">${t.close}</button><small class="pv-tg-note">${t.note}</small>`;
       document.body.appendChild(dialog);
       // Count visible browsing time across pages in this tab, separately per site.
       const key=`pvSupportSession:v1:${location.hostname}`;

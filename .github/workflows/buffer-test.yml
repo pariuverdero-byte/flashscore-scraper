@@ -41,7 +41,7 @@ jobs:
           if (organizations.length !== 1) throw new Error(`Expected one organization, found ${organizations.length}`);
           const org = organizations[0];
           const data = await request(`query { channels(input: { organizationId: "${org.id}" }) { name displayName service isQueuePaused } }`);
-          const allowed = ['tiktok', 'instagram', 'facebook'];
+          const allowed = ['instagram', 'facebook'];
           const services = data.channels.map(channel => String(channel.service).toLowerCase());
           console.log(`Buffer organization: ${org.name}`);
           for (const channel of data.channels) console.log(`Connected: ${channel.service} / ${channel.displayName || channel.name}`);
