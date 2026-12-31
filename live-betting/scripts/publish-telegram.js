@@ -31,9 +31,10 @@ function esc(value) {
   return String(value ?? "").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-// Errors raised before a connection exists, so the message was never sent
-// and a retry cannot post it twice.
-const CONNECT_ERRORS = new Set(["ETIMEDOUT", "ENETUNREACH", "ECONNREFUSED", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT"]);
+// Transient network errors. Most happen before Telegram accepts the message;
+// ECONNRESET can rarely follow a delivery, but an unsent signal would be
+// retried by the next run anyway, so retrying here adds no extra risk.
+const CONNECT_ERRORS = new Set(["ETIMEDOUT", "ENETUNREACH", "ECONNREFUSED", "ECONNRESET", "EAI_AGAIN", "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET"]);
 function isConnectError(error) {
   const cause = error?.cause;
   const codes = [cause?.code, ...(cause?.errors || []).map(item => item?.code)];
@@ -133,4 +134,7 @@ for (const target of targets) {
 
 await fs.mkdir("live-betting/data", { recursive: true });
 await fs.writeFile(stateFile, JSON.stringify(state, null, 2));
-if (failures.length) process.exitCode = 1;
+// Unsent signals stay pending in the saved state and go out on the next run
+// (5 minutes later), so a single channel hiccup is only a warning.
+for (const lang of failures) console.log(`::warning title=Telegram ${lang} not fully sent::pending signals will be retried on the next run`);
+if (targets.length && failures.length === targets.length) process.exitCode = 1;
